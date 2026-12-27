@@ -7,7 +7,7 @@ services:
     restart: unless-stopped
     environment:
       API_BASE_URL: http://forge-api:8000
-      INTERVAL_SECONDS: "5"
+      INTERVAL_SECONDS: "30"
     networks:
       - forge-network
 

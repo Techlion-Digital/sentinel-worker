@@ -11,6 +11,14 @@ It periodically:
 - updates an asset security status
 - records a security event
 
+The worker calls the domain endpoints:
+
+- `GET/POST/PATCH /api/sentinel/v1/findings`
+- `GET/POST/PATCH /api/sentinel/v1/assets`
+- `POST /api/sentinel/v1/events`
+
+Dashboard metrics stay under `/api/sentinel/v1/vulnerabilities`.
+
 ```bash
 docker compose up -d --build
 ```

@@ -5,9 +5,10 @@ import time
 import urllib.error
 import urllib.request
 from datetime import datetime, timezone
+from urllib.parse import urlencode
 
 API_BASE_URL = os.getenv("API_BASE_URL", "http://127.0.0.1:8000").rstrip("/")
-INTERVAL_SECONDS = float(os.getenv("INTERVAL_SECONDS", "5"))
+INTERVAL_SECONDS = float(os.getenv("INTERVAL_SECONDS", "30"))
 API_PREFIX = "/api/sentinel/v1"
 
 FINDING_TYPES = [
@@ -73,12 +74,21 @@ def pick(items):
     return random.choice(items)
 
 
+def list_findings(status: str, limit: int = 100):
+    params = urlencode({"status": status, "limit": limit})
+    return request_json("GET", f"{API_PREFIX}/findings?{params}")
+
+
+def list_assets(limit: int = 200):
+    params = urlencode({"limit": limit})
+    return request_json("GET", f"{API_PREFIX}/assets?{params}")
+
+
 def create_finding():
-    assets = request_json("GET", f"{API_PREFIX}/vulnerabilities/assets?limit=200")
-    asset = pick(assets)
+    asset = pick(list_assets())
     severity = random.choice(SEVERITIES)
     finding_type = random.choice(FINDING_TYPES)
-    finding = request_json("POST", f"{API_PREFIX}/vulnerabilities/findings", {
+    finding = request_json("POST", f"{API_PREFIX}/findings", {
         "asset_id": asset["id"],
         "finding_type": finding_type,
         "finding_severity": severity,
@@ -89,22 +99,21 @@ def create_finding():
 
 
 def resolve_finding():
-    findings = request_json("GET", f"{API_PREFIX}/vulnerabilities/findings?status=Open&limit=100")
+    findings = list_findings("Open")
     if not findings:
-        findings = request_json("GET", f"{API_PREFIX}/vulnerabilities/findings?status=In Progress&limit=100")
+        findings = list_findings("In Progress")
     finding = pick(findings)
-    updated = request_json("PATCH", f"{API_PREFIX}/vulnerabilities/findings/{finding['id']}", {
+    updated = request_json("PATCH", f"{API_PREFIX}/findings/{finding['id']}", {
         "finding_status": "Resolved",
     })
     return f"resolved finding {updated['id']}"
 
 
 def change_severity():
-    findings = request_json("GET", f"{API_PREFIX}/vulnerabilities/findings?status=Open&limit=100")
-    finding = pick(findings)
+    finding = pick(list_findings("Open"))
     choices = [severity for severity in SEVERITIES if severity != finding["finding_severity"]]
     severity = pick(choices)
-    updated = request_json("PATCH", f"{API_PREFIX}/vulnerabilities/findings/{finding['id']}", {
+    updated = request_json("PATCH", f"{API_PREFIX}/findings/{finding['id']}", {
         "finding_severity": severity,
     })
     return f"changed finding {updated['id']} severity to {severity}"
@@ -115,7 +124,7 @@ def register_asset():
     organization = pick(organizations)
     suffix = datetime.now(timezone.utc).strftime("%H%M%S")
     name = random.choice(ASSET_NAMES)
-    asset = request_json("POST", f"{API_PREFIX}/vulnerabilities/assets", {
+    asset = request_json("POST", f"{API_PREFIX}/assets", {
         "organization_id": organization["id"],
         "name": f"{name} {suffix}",
         "hostname": f"org-{organization['id']}-{suffix}.example.com",
@@ -125,22 +134,20 @@ def register_asset():
 
 
 def update_asset_status():
-    assets = request_json("GET", f"{API_PREFIX}/vulnerabilities/assets?limit=200")
-    asset = pick(assets)
+    asset = pick(list_assets())
     choices = [status for status in ASSET_STATUSES if status != asset["security_status"]]
     status = pick(choices)
-    updated = request_json("PATCH", f"{API_PREFIX}/vulnerabilities/assets/{asset['id']}", {
+    updated = request_json("PATCH", f"{API_PREFIX}/assets/{asset['id']}", {
         "security_status": status,
     })
     return f"updated asset {updated['id']} security status to {status}"
 
 
 def record_security_event():
-    assets = request_json("GET", f"{API_PREFIX}/vulnerabilities/assets?limit=200")
-    asset = pick(assets)
+    asset = pick(list_assets())
     event_type = random.choice(EVENT_TYPES)
     severity = random.choice(SEVERITIES)
-    event = request_json("POST", f"{API_PREFIX}/vulnerabilities/events", {
+    event = request_json("POST", f"{API_PREFIX}/events", {
         "asset_id": asset["id"],
         "event_type": event_type,
         "event_severity": severity,
