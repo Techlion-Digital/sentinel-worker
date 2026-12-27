@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 from urllib.parse import urlencode
 
 API_BASE_URL = os.getenv("API_BASE_URL", "http://127.0.0.1:8000").rstrip("/")
-INTERVAL_SECONDS = float(os.getenv("INTERVAL_SECONDS", "0.25"))
+INTERVAL_SECONDS = float(os.getenv("INTERVAL_SECONDS", "1"))
 BATCH_SIZE = int(os.getenv("BATCH_SIZE", "20"))
 API_PREFIX = "/api/sentinel/v1"
 
