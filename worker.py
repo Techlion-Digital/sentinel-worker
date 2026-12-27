@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 from urllib.parse import urlencode
 
 API_BASE_URL = os.getenv("API_BASE_URL", "http://127.0.0.1:8000").rstrip("/")
-INTERVAL_SECONDS = float(os.getenv("INTERVAL_SECONDS", "1"))
+INTERVAL_SECONDS = float(os.getenv("INTERVAL_SECONDS", "0.25"))
 BATCH_SIZE = int(os.getenv("BATCH_SIZE", "20"))
 API_PREFIX = "/api/sentinel/v1"
 
@@ -181,18 +181,21 @@ def record_security_event():
 
 def main() -> None:
     print(
-        f"Sentinel worker started against {API_BASE_URL} every {INTERVAL_SECONDS:.0f}s with batch size {BATCH_SIZE}",
+        f"Sentinel worker started against {API_BASE_URL} targeting {INTERVAL_SECONDS:g}s cycles with batch size {BATCH_SIZE}",
         flush=True,
     )
     wait_for_api()
 
     while True:
+        started = time.monotonic()
         try:
             message = run_cycle()
-            print(f"[{datetime.now().strftime('%H:%M:%S')}] {message}", flush=True)
+            print(f"[{datetime.now().isoformat(timespec='milliseconds')}] {message}", flush=True)
         except Exception as error:
-            print(f"[{datetime.now().strftime('%H:%M:%S')}] cycle failed: {error}", flush=True)
-        time.sleep(INTERVAL_SECONDS)
+            print(f"[{datetime.now().isoformat(timespec='milliseconds')}] cycle failed: {error}", flush=True)
+            time.sleep(INTERVAL_SECONDS)
+            continue
+        time.sleep(max(0.0, INTERVAL_SECONDS - (time.monotonic() - started)))
 
 
 if __name__ == "__main__":
