@@ -8,7 +8,8 @@ from datetime import datetime, timezone
 from urllib.parse import urlencode
 
 API_BASE_URL = os.getenv("API_BASE_URL", "http://127.0.0.1:8000").rstrip("/")
-INTERVAL_SECONDS = float(os.getenv("INTERVAL_SECONDS", "30"))
+INTERVAL_SECONDS = float(os.getenv("INTERVAL_SECONDS", "1"))
+BATCH_SIZE = int(os.getenv("BATCH_SIZE", "20"))
 API_PREFIX = "/api/sentinel/v1"
 
 FINDING_TYPES = [
@@ -84,8 +85,7 @@ def list_assets(limit: int = 200):
     return request_json("GET", f"{API_PREFIX}/assets?{params}")
 
 
-def create_finding():
-    asset = pick(list_assets())
+def create_finding(asset):
     severity = random.choice(SEVERITIES)
     finding_type = random.choice(FINDING_TYPES)
     finding = request_json("POST", f"{API_PREFIX}/findings", {
@@ -95,28 +95,49 @@ def create_finding():
         "finding_status": "Open",
         "finding_description": f"Simulated {severity.lower()} {finding_type.lower()} on {asset['hostname']}",
     })
-    return f"created finding {finding['id']} ({severity}) on asset {asset['id']}"
+    return finding["id"]
 
 
-def resolve_finding():
-    findings = list_findings("Open")
-    if not findings:
-        findings = list_findings("In Progress")
-    finding = pick(findings)
-    updated = request_json("PATCH", f"{API_PREFIX}/findings/{finding['id']}", {
-        "finding_status": "Resolved",
-    })
-    return f"resolved finding {updated['id']}"
+def delete_finding(finding_id: int):
+    deleted = request_json("DELETE", f"{API_PREFIX}/findings/{finding_id}")
+    return deleted["id"]
 
 
-def change_severity():
-    finding = pick(list_findings("Open"))
+def change_severity(finding):
     choices = [severity for severity in SEVERITIES if severity != finding["finding_severity"]]
     severity = pick(choices)
     updated = request_json("PATCH", f"{API_PREFIX}/findings/{finding['id']}", {
         "finding_severity": severity,
     })
-    return f"changed finding {updated['id']} severity to {severity}"
+    return updated["id"]
+
+
+def sample(items, count: int):
+    if not items:
+        return []
+    return random.sample(items, min(count, len(items)))
+
+
+def run_cycle() -> str:
+    assets = list_assets()
+    created = 0
+    for _ in range(BATCH_SIZE):
+        create_finding(pick(assets))
+        created += 1
+
+    findings = request_json("GET", f"{API_PREFIX}/findings?limit=200")
+    deleted = 0
+    for finding in sample(findings, BATCH_SIZE):
+        delete_finding(finding["id"])
+        deleted += 1
+
+    open_findings = list_findings("Open", limit=200)
+    changed = 0
+    for finding in sample(open_findings, BATCH_SIZE):
+        change_severity(finding)
+        changed += 1
+
+    return f"created {created}, deleted {deleted}, changed {changed}"
 
 
 def register_asset():
@@ -156,30 +177,19 @@ def record_security_event():
     return f"recorded security event {event['id']} ({event_type})"
 
 
-ACTIONS = [
-    create_finding,
-    resolve_finding,
-    change_severity,
-    register_asset,
-    update_asset_status,
-    record_security_event,
-]
-
-
 def main() -> None:
     print(
-        f"Sentinel worker started against {API_BASE_URL} every {INTERVAL_SECONDS:.0f}s",
+        f"Sentinel worker started against {API_BASE_URL} every {INTERVAL_SECONDS:.0f}s with batch size {BATCH_SIZE}",
         flush=True,
     )
     wait_for_api()
 
     while True:
-        action = random.choice(ACTIONS)
         try:
-            message = action()
+            message = run_cycle()
             print(f"[{datetime.now().strftime('%H:%M:%S')}] {message}", flush=True)
         except Exception as error:
-            print(f"[{datetime.now().strftime('%H:%M:%S')}] {action.__name__} failed: {error}", flush=True)
+            print(f"[{datetime.now().strftime('%H:%M:%S')}] cycle failed: {error}", flush=True)
         time.sleep(INTERVAL_SECONDS)
 
 
