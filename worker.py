@@ -125,7 +125,9 @@ def run_cycle() -> str:
         create_finding(pick(assets))
         created += 1
 
-    findings = request_json("GET", f"{API_PREFIX}/findings?limit=200")
+    findings = list_findings("Open", limit=200)
+    if len(findings) < BATCH_SIZE:
+        findings += list_findings("In Progress", limit=200)
     deleted = 0
     for finding in sample(findings, BATCH_SIZE):
         delete_finding(finding["id"])
